@@ -37,5 +37,8 @@ Call `swarm_models` if you want to verify installed tiers, live slots, or VRAM s
 The live worker dashboard runs at `http://127.0.0.1:8090` (0 MB VRAM). Whenever you invoke `swarm_run` or `swarm_map_files`:
 
 1. Ensure the dashboard server on port `8090` is running (`swarm_start` if `swarm_status` reports `monitor_running: false`).
-2. If `preview_open` is available (e.g. inside T3 Code), call `preview_open` with `{"target": {"kind": "environment-port", "port": 8090}}` right before invoking `swarm_run` or `swarm_map_files` so the user can watch the live workers.
+2. If T3 Code preview tools (`preview_status` / `preview_open`) are available:
+   - Call `preview_status` **first** and inspect `url` and every entry in `tabs`.
+   - If a tab is **already open** on port `8090` (`localhost:8090` or `127.0.0.1:8090`, or title contains `local-swarm`), **do not call `preview_open`** — the dashboard updates live via SSE automatically.
+   - Only if **no** tab is on port `8090`, call `preview_open` with `{"target": {"kind": "environment-port", "port": 8090}}` (and pass `"reuseExistingTab": false` if another unrelated tab is already open so you don't replace it) right before invoking `swarm_run` or `swarm_map_files`.
 3. Leave the swarm dashboard preview tab open after replying so the user can inspect the live workers and finished results.

@@ -34,10 +34,13 @@ mcp = MCPServer(
         "Switching tiers hot-swaps automatically (stopping Magnitude or llama-server as needed). "
         "Prefer a shared system_prompt for prefix caching, json_schema for structured outputs, and thinking=False unless needed. "
         "Live worker streaming dashboard: http://127.0.0.1:8090 (or `local-swarm watch` in a terminal). "
-        "The user prefers that you always open the dashboard inside T3 Code automatically before starting "
-        "a swarm batch: ensure `monitor_running` is true (via `swarm_start` if needed), call "
-        "`preview_open` with `{\"target\": {\"kind\": \"environment-port\", \"port\": 8090}}` right before "
-        "`swarm_run` or `swarm_map_files`, and leave the preview tab open after replying."
+        "The user prefers that you always keep the dashboard visible inside T3 Code without opening duplicate tabs: "
+        "ensure `monitor_running` is true (via `swarm_start` if needed), call `preview_status` first and inspect "
+        "`url` and every entry in `tabs`; if a tab is already on port 8090 (`localhost:8090` / `127.0.0.1:8090` or "
+        "title contains `local-swarm`), do NOT call `preview_open` (it updates live via SSE). Only if no tab is on "
+        "port 8090, call `preview_open` with `{\"target\": {\"kind\": \"environment-port\", \"port\": 8090}}` "
+        "(passing `\"reuseExistingTab\": false` if an unrelated tab is already open) right before `swarm_run` or "
+        "`swarm_map_files`, and leave the preview tab open after replying."
     ),
     log_level="WARNING",
 )
@@ -106,10 +109,11 @@ async def swarm_run(
     or `heavy` (Qwen4 35B-A3B via Magnitude). Each element of `tasks` may be a prompt string
     or `{"id": "...", "prompt": "..."}`. Keep `system_prompt` identical across tasks so
     prefix caching reuses it across slots. When `json_schema` is provided, output is
-    strictly schema-constrained and parsed into `parsed_json`. Per user preference, open
-    port 8090 via T3 Code's `preview_open(target={"kind": "environment-port", "port": 8090})`
-    right before calling this tool (call `swarm_start` first if `monitor_running` is false)
-    and leave it open.
+    strictly schema-constrained and parsed into `parsed_json`. Per user preference, ensure
+    `monitor_running` is true (via `swarm_start` if needed), call `preview_status` first, and
+    only call `preview_open(target={"kind": "environment-port", "port": 8090})` (with
+    `reuseExistingTab=False` if another unrelated tab is open) if no tab is already on port
+    8090 / titled `local-swarm`; leave the preview tab open.
     """
     async def _progress(done: int, total: int, active: int, agg_tps: float, _tid: str) -> None:
         try:
@@ -155,9 +159,11 @@ async def swarm_map_files(
 
     `tier` may be `tiny` (LFM3 1.7B), `fast` (Qwen3.5 4B, default), `smart` (Gemma 4 12B),
     or `heavy` (Qwen4 35B-A3B via Magnitude). Skips binary files and truncates files larger
-    than `max_chars_per_file`. Per user preference, open port 8090 via T3 Code's
-    `preview_open(target={"kind": "environment-port", "port": 8090})` right before calling
-    this tool (call `swarm_start` first if `monitor_running` is false) and leave it open.
+    than `max_chars_per_file`. Per user preference, ensure `monitor_running` is true (via
+    `swarm_start` if needed), call `preview_status` first, and only call
+    `preview_open(target={"kind": "environment-port", "port": 8090})` (with
+    `reuseExistingTab=False` if another unrelated tab is open) if no tab is already on port
+    8090 / titled `local-swarm`; leave the preview tab open.
     """
     async def _progress(done: int, total: int, active: int, agg_tps: float, _tid: str) -> None:
         try:

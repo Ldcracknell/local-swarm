@@ -32,6 +32,74 @@ MONITOR_STATE_FILE = ROOT_DIR / "monitor.json"
 MONITOR_LOG_FILE = ROOT_DIR / "monitor.log"
 MAX_RUNS = 20
 
+_prev_cpu: tuple[int, int] | None = None
+
+
+def _read_cpu_times() -> tuple[int, int] | None:
+    try:
+        with open("/proc/stat", "r", encoding="utf-8") as f:
+            first = f.readline()
+        if not first.startswith("cpu "):
+            return None
+        vals = [int(x) for x in first.split()[1:]]
+        if len(vals) < 4:
+            return None
+        total = sum(vals)
+        idle = vals[3] + (vals[4] if len(vals) > 4 else 0)
+        return (total, idle)
+    except Exception:
+        return None
+
+
+def _read_ram_info() -> dict[str, Any] | None:
+    try:
+        info: dict[str, int] = {}
+        with open("/proc/meminfo", "r", encoding="utf-8") as f:
+            for line in f:
+                parts = line.split()
+                if len(parts) >= 2 and parts[0].endswith(":"):
+                    info[parts[0][:-1]] = int(parts[1])
+        total_kb = info.get("MemTotal")
+        if not total_kb or total_kb <= 0:
+            return None
+        if "MemAvailable" in info:
+            avail_kb = info["MemAvailable"]
+        else:
+            avail_kb = info.get("MemFree", 0) + info.get("Buffers", 0) + info.get("Cached", 0)
+        used_kb = max(0, total_kb - avail_kb)
+        return {
+            "ram_used_mib": round(used_kb / 1024),
+            "ram_total_mib": round(total_kb / 1024),
+            "ram_pct": round((used_kb / total_kb) * 100.0, 1),
+        }
+    except Exception:
+        return None
+
+
+def get_system_metrics() -> dict[str, Any]:
+    """Return host CPU utilization (%) and RAM usage (MiB / %) using /proc."""
+    global _prev_cpu
+    curr = _read_cpu_times()
+    cpu_pct: float | None = None
+    if curr is not None:
+        if _prev_cpu is not None:
+            dt = curr[0] - _prev_cpu[0]
+            di = curr[1] - _prev_cpu[1]
+            if dt > 0:
+                cpu_pct = round(max(0.0, min(100.0, (1.0 - di / dt) * 100.0)), 1)
+        _prev_cpu = curr
+    out: dict[str, Any] = {
+        "cpu_pct": cpu_pct,
+        "cpu_cores": os.cpu_count() or 0,
+    }
+    ram = _read_ram_info()
+    if ram:
+        out.update(ram)
+    return out
+
+
+_prev_cpu = _read_cpu_times()
+
 
 class MonitorHub:
     def __init__(self) -> None:
@@ -40,6 +108,7 @@ class MonitorHub:
         self.subscribers: set[asyncio.Queue[str]] = set()
         self.metrics: dict[str, Any] = {
             "gpu": None,
+            "system": None,
             "slots_total": None,
             "slots_busy": None,
             "backend_running": False,
@@ -180,8 +249,9 @@ hub = MonitorHub()
 
 
 async def _poll_metrics_once() -> None:
-    gpu, healthy, slots, mag_active = await asyncio.gather(
+    gpu, sys_metrics, healthy, slots, mag_active = await asyncio.gather(
         asyncio.to_thread(backend.get_gpu_memory),
+        asyncio.to_thread(get_system_metrics),
         asyncio.to_thread(backend.is_healthy, 1.0),
         asyncio.to_thread(backend.fetch_slots, 1.0),
         asyncio.to_thread(backend.get_magnitude_active_model),
@@ -196,6 +266,7 @@ async def _poll_metrics_once() -> None:
         active_tier = "heavy" if "Qwen4-35B-A3B" in mag_active else None
     hub.metrics = {
         "gpu": gpu,
+        "system": sys_metrics,
         "backend_running": healthy,
         "active_tier": active_tier,
         "magnitude_active_model": mag_active,
