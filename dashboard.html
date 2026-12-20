@@ -1,0 +1,1095 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>local-swarm · Live Dashboard</title>
+<style>
+  :root {
+    --bg: #0b0e14;
+    --bg-elev: #111620;
+    --bg-card: #141a26;
+    --bg-card-hover: #192130;
+    --border: #232c3d;
+    --border-bright: #33415a;
+    --text: #e6edf7;
+    --muted: #8a97ad;
+    --dim: #5d6a80;
+    --accent: #5ea1ff;
+    --ok: #3ad29f;
+    --ok-bg: rgba(58, 210, 159, 0.12);
+    --run: #5ea1ff;
+    --run-bg: rgba(94, 161, 255, 0.14);
+    --retry: #f5b942;
+    --retry-bg: rgba(245, 185, 66, 0.14);
+    --fail: #ff6b72;
+    --fail-bg: rgba(255, 107, 114, 0.14);
+    --queued: #6b7688;
+    --queued-bg: rgba(107, 118, 136, 0.14);
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 13px;
+    line-height: 1.4;
+    min-height: 100vh;
+  }
+
+  /* Header */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: rgba(11, 14, 20, 0.92);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .topbar-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    justify-content: space-between;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 650;
+    font-size: 14px;
+    letter-spacing: -0.01em;
+  }
+
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--queued);
+    flex-shrink: 0;
+  }
+  .dot.live { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+  .dot.warn { background: var(--retry); box-shadow: 0 0 8px var(--retry); }
+  .dot.run { background: var(--run); box-shadow: 0 0 8px var(--run); animation: pulse 1.2s ease-in-out infinite; }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.45; }
+  }
+
+  .badge {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    padding: 2px 7px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    white-space: nowrap;
+  }
+  .badge-live { color: var(--ok); background: var(--ok-bg); border-color: rgba(58, 210, 159, 0.3); }
+  .badge-reconn { color: var(--retry); background: var(--retry-bg); border-color: rgba(245, 185, 66, 0.3); }
+  .badge-running { color: var(--run); background: var(--run-bg); border-color: rgba(94, 161, 255, 0.35); }
+  .badge-idle { color: var(--muted); background: var(--queued-bg); border-color: var(--border); }
+  .badge-done { color: var(--ok); background: var(--ok-bg); border-color: rgba(58, 210, 159, 0.3); }
+  .badge-failed { color: var(--fail); background: var(--fail-bg); border-color: rgba(255, 107, 114, 0.3); }
+  .badge-retrying { color: var(--retry); background: var(--retry-bg); border-color: rgba(245, 185, 66, 0.35); }
+  .badge-queued { color: var(--muted); background: var(--queued-bg); border-color: var(--border); }
+  .badge-tier-tiny { color: #38bdf8; background: rgba(56, 189, 248, 0.14); border-color: rgba(56, 189, 248, 0.35); }
+  .badge-tier-fast { color: #3ad29f; background: rgba(58, 210, 159, 0.14); border-color: rgba(58, 210, 159, 0.35); }
+  .badge-tier-smart { color: #a78bfa; background: rgba(167, 139, 250, 0.16); border-color: rgba(167, 139, 250, 0.38); }
+  .badge-tier-heavy { color: #fb923c; background: rgba(251, 146, 60, 0.16); border-color: rgba(251, 146, 60, 0.38); }
+
+  .metrics {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .metric {
+    display: flex;
+    flex-direction: column;
+    min-width: 78px;
+  }
+  .metric-label {
+    font-size: 10px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .metric-val {
+    font-family: var(--mono);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .bar-wrap {
+    width: 110px;
+    height: 6px;
+    background: #1c2433;
+    border-radius: 999px;
+    overflow: hidden;
+    margin-top: 3px;
+  }
+  .bar-fill {
+    height: 100%;
+    background: var(--accent);
+    width: 0%;
+    transition: width 0.25s ease;
+  }
+  .bar-fill.ok { background: var(--ok); }
+  .bar-fill.vram { background: linear-gradient(90deg, #5ea1ff, #9b7bff); }
+
+  .progress-strip {
+    height: 3px;
+    width: 100%;
+    background: #19202e;
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .progress-strip-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, var(--run), var(--ok));
+    transition: width 0.2s ease;
+  }
+
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  select, input[type="search"], button {
+    background: var(--bg-elev);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 5px 9px;
+    font-size: 12px;
+    font-family: var(--sans);
+    outline: none;
+  }
+  select:hover, input[type="search"]:hover, button:hover {
+    border-color: var(--border-bright);
+  }
+  button { cursor: pointer; }
+  button.danger {
+    color: var(--fail);
+    border-color: rgba(255, 107, 114, 0.35);
+    background: rgba(255, 107, 114, 0.08);
+  }
+  button.danger:hover { background: rgba(255, 107, 114, 0.18); }
+  button.danger:disabled { opacity: 0.45; cursor: default; }
+
+  .pills {
+    display: flex;
+    gap: 4px;
+    background: var(--bg-elev);
+    padding: 2px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+  }
+  .pill {
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    padding: 3px 9px;
+    border-radius: 5px;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .pill.active {
+    background: #202a3d;
+    color: var(--text);
+  }
+  .toggle-lbl {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11px;
+    color: var(--muted);
+    cursor: pointer;
+    user-select: none;
+  }
+
+  /* Grid */
+  main { padding: 14px 16px 32px; }
+
+  .empty {
+    margin: 60px auto;
+    max-width: 480px;
+    text-align: center;
+    color: var(--muted);
+    background: var(--bg-card);
+    border: 1px dashed var(--border-bright);
+    border-radius: 12px;
+    padding: 28px 24px;
+  }
+  .empty h2 {
+    margin: 0 0 8px;
+    color: var(--text);
+    font-size: 16px;
+  }
+  .empty code {
+    font-family: var(--mono);
+    background: var(--bg);
+    padding: 2px 6px;
+    border-radius: 4px;
+    color: var(--accent);
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 10px;
+  }
+
+  .card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    display: flex;
+    flex-direction: column;
+    height: 215px;
+    overflow: hidden;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease;
+  }
+  .card:hover {
+    border-color: var(--border-bright);
+    background: var(--bg-card-hover);
+  }
+  .card.status-running { border-color: rgba(94, 161, 255, 0.45); }
+  .card.status-retrying { border-color: rgba(245, 185, 66, 0.45); }
+  .card.status-ok { border-color: rgba(58, 210, 159, 0.28); }
+  .card.status-failed { border-color: rgba(255, 107, 114, 0.45); }
+
+  .card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 7px 9px 5px;
+    border-bottom: 1px solid rgba(35, 44, 61, 0.7);
+  }
+  .card-id {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .card-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 3px 9px;
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--muted);
+    background: rgba(11, 14, 20, 0.35);
+    border-bottom: 1px solid rgba(35, 44, 61, 0.45);
+  }
+  .card-prompt {
+    padding: 4px 9px;
+    font-size: 11px;
+    color: var(--dim);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    border-bottom: 1px solid rgba(35, 44, 61, 0.35);
+  }
+  .card-out {
+    flex: 1;
+    padding: 7px 9px;
+    margin: 0;
+    font-family: var(--mono);
+    font-size: 11px;
+    line-height: 1.38;
+    white-space: pre-wrap;
+    word-break: break-word;
+    overflow-y: auto;
+    color: #d6e0ef;
+  }
+  .card-reason {
+    color: #7c89a0;
+    font-style: italic;
+    border-bottom: 1px dashed var(--border);
+    padding-bottom: 4px;
+    margin-bottom: 4px;
+    display: block;
+  }
+  .card-err {
+    margin: 4px 9px 6px;
+    padding: 4px 7px;
+    font-family: var(--mono);
+    font-size: 10px;
+    color: #ffd0d3;
+    background: var(--fail-bg);
+    border: 1px solid rgba(255, 107, 114, 0.35);
+    border-radius: 5px;
+    max-height: 46px;
+    overflow: auto;
+  }
+
+  /* Modal */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(5, 7, 12, 0.78);
+    backdrop-filter: blur(4px);
+    z-index: 50;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal {
+    background: var(--bg-elev);
+    border: 1px solid var(--border-bright);
+    border-radius: 12px;
+    width: min(900px, 100%);
+    max-height: 88vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+  }
+  .modal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    gap: 10px;
+  }
+  .modal-title {
+    font-family: var(--mono);
+    font-size: 13px;
+    font-weight: 700;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .modal-body {
+    padding: 14px 16px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .section-label {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+    margin-bottom: 4px;
+    font-weight: 700;
+  }
+  .modal-pre {
+    margin: 0;
+    padding: 10px 12px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-family: var(--mono);
+    font-size: 12px;
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 360px;
+    overflow: auto;
+  }
+  .modal-pre.reason { color: #8d9cb5; font-style: italic; }
+  .modal-pre.err { color: #ffd0d3; border-color: rgba(255, 107, 114, 0.4); background: var(--fail-bg); }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-row">
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+      <div class="brand">
+        <span id="connDot" class="dot warn"></span>
+        <span>local-swarm</span>
+      </div>
+      <span id="connBadge" class="badge badge-reconn">Connecting</span>
+      <span id="runBadge" class="badge badge-idle">Idle</span>
+      <span id="tierBadge" class="badge badge-tier-fast" style="display:none;">FAST</span>
+      <span id="modelName" style="color:var(--muted);font-family:var(--mono);font-size:11px;"></span>
+    </div>
+
+    <div class="metrics">
+      <div class="metric">
+        <span class="metric-label">Aggregate TPS</span>
+        <span id="mTps" class="metric-val">—</span>
+      </div>
+      <div class="metric">
+        <span class="metric-label">Active Workers</span>
+        <span id="mActive" class="metric-val">0 / 0</span>
+      </div>
+      <div class="metric">
+        <span class="metric-label">Progress</span>
+        <span id="mProgress" class="metric-val">0 / 0</span>
+      </div>
+      <div class="metric" style="min-width:130px;">
+        <span class="metric-label">RTX 5070 VRAM</span>
+        <span id="mVram" class="metric-val">—</span>
+        <div class="bar-wrap" style="width:130px;"><div id="mVramBar" class="bar-fill vram"></div></div>
+      </div>
+      <div class="metric" style="min-width:60px;">
+        <span class="metric-label">GPU Util</span>
+        <span id="mUtil" class="metric-val">—</span>
+      </div>
+      <button id="stopBtn" class="danger" title="Stop llama-server and free VRAM">Stop GPU</button>
+    </div>
+  </div>
+
+  <div class="progress-strip"><div id="progressBar" class="progress-strip-fill"></div></div>
+
+  <div class="topbar-row">
+    <div class="controls">
+      <select id="runSelect" title="Select run"></select>
+      <div class="pills" id="filterPills">
+        <button class="pill active" data-filter="all">All</button>
+        <button class="pill" data-filter="running">Running</button>
+        <button class="pill" data-filter="ok">Done</button>
+        <button class="pill" data-filter="failed">Failed</button>
+        <button class="pill" data-filter="queued">Queued</button>
+      </div>
+      <input id="searchBox" type="search" placeholder="Filter by task ID or output..." style="width:220px;" />
+      <label class="toggle-lbl"><input type="checkbox" id="autoScroll" checked /> Auto-scroll</label>
+    </div>
+    <div id="runMeta" style="font-family:var(--mono);font-size:11px;color:var(--muted);"></div>
+  </div>
+</header>
+
+<main>
+  <div id="emptyState" class="empty" style="display:none;">
+    <h2>No swarm runs yet</h2>
+    <p>Ask Gemini Neon to use <code>local-swarm</code> or run <code>local-swarm bench --n 24</code> in a terminal. Workers will stream here token-by-token automatically.</p>
+  </div>
+  <div id="grid" class="grid"></div>
+</main>
+
+<div id="modalBackdrop" class="modal-backdrop">
+  <div class="modal" role="dialog" aria-modal="true">
+    <div class="modal-head">
+      <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+        <span id="modalTitle" class="modal-title"></span>
+        <span id="modalBadge" class="badge"></span>
+      </div>
+      <button id="modalClose">Close</button>
+    </div>
+    <div class="modal-body">
+      <div id="modalMeta" style="font-family:var(--mono);font-size:11px;color:var(--muted);"></div>
+      <div id="modalErrWrap" style="display:none;">
+        <div class="section-label">Error</div>
+        <pre id="modalErr" class="modal-pre err"></pre>
+      </div>
+      <div>
+        <div class="section-label">Prompt</div>
+        <pre id="modalPrompt" class="modal-pre"></pre>
+      </div>
+      <div id="modalReasonWrap" style="display:none;">
+        <div class="section-label">Reasoning</div>
+        <pre id="modalReason" class="modal-pre reason"></pre>
+      </div>
+      <div>
+        <div class="section-label">Output</div>
+        <pre id="modalOut" class="modal-pre"></pre>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const state = {
+    runs: [],          // summaries newest-first
+    runMap: new Map(), // run_id -> full run obj
+    selectedRunId: null,
+    activeRunId: null,
+    gpu: null,
+    slotsTotal: null,
+    slotsBusy: null,
+    backendRunning: false,
+    activeTier: null,
+    magnitudeActiveModel: null,
+    filter: "all",
+    search: "",
+    autoScroll: true,
+    modalTaskId: null,
+    dirtyCards: new Set(),
+    dirtyHeader: true,
+    rebuildGrid: true,
+    rafScheduled: false,
+  };
+
+  const cardEls = new Map(); // taskId -> { card, badge, meta, out, err, prompt }
+  const el = (id) => document.getElementById(id);
+
+  const STATUS_LABEL = {
+    queued: "Queued",
+    running: "Running",
+    retrying: "Retrying",
+    ok: "Done",
+    failed: "Failed",
+  };
+  const BADGE_CLASS = {
+    queued: "badge-queued",
+    running: "badge-running",
+    retrying: "badge-retrying",
+    ok: "badge-done",
+    failed: "badge-failed",
+  };
+
+  function getSelectedRun() {
+    if (!state.selectedRunId) return null;
+    return state.runMap.get(state.selectedRunId) || null;
+  }
+
+  function scheduleRender(fullGrid = false, taskId = null) {
+    state.dirtyHeader = true;
+    if (fullGrid) state.rebuildGrid = true;
+    if (taskId) state.dirtyCards.add(taskId);
+    if (!state.rafScheduled) {
+      state.rafScheduled = true;
+      requestAnimationFrame(flushRender);
+    }
+  }
+
+  function fmtElapsed(t) {
+    if (!t.started_at) return "—";
+    const end = t.finished_at || (Date.now() / 1000);
+    return Math.max(0, end - t.started_at).toFixed(1) + "s";
+  }
+
+  function liveAggTps(run) {
+    if (!run) return 0;
+    if (run.stats && typeof run.stats.aggregate_tok_per_s === "number") {
+      return run.stats.aggregate_tok_per_s;
+    }
+    const tasks = Object.values(run.tasks || {});
+    let totalTok = 0;
+    for (const t of tasks) totalTok += (t.tokens || 0);
+    const elapsed = Math.max(0.25, ((run.ended_at || Date.now() / 1000) - (run.started_at || Date.now() / 1000)));
+    return totalTok / elapsed;
+  }
+
+  function renderRunSelect() {
+    const sel = el("runSelect");
+    const prev = state.selectedRunId;
+    const html = state.runs.map((r) => {
+      const done = r.completed ?? (r.stats ? r.stats.total_tasks : 0);
+      const total = r.total ?? (r.stats ? r.stats.total_tasks : 0);
+      const dt = r.started_at ? new Date(r.started_at * 1000).toLocaleTimeString() : "";
+      const tag = r.status === "running" ? "LIVE" : (r.status === "failed" ? "ERR" : "DONE");
+      const tierTag = r.tier ? `${String(r.tier).toUpperCase()} · ` : "";
+      const label = `[${tag}] ${tierTag}${r.label || r.run_id} (${done}/${total}) · ${dt}`;
+      return `<option value="${escapeAttr(r.run_id)}"${r.run_id === prev ? " selected" : ""}>${escapeHtml(label)}</option>`;
+    }).join("");
+    if (sel.innerHTML !== html) sel.innerHTML = html;
+  }
+
+  function escapeHtml(s) {
+    return String(s ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+  }
+  function escapeAttr(s) {
+    return escapeHtml(s).replace(/"/g, "&quot;");
+  }
+
+  function renderHeader() {
+    const run = getSelectedRun();
+    renderRunSelect();
+
+    const runBadge = el("runBadge");
+    if (run && run.status === "running") {
+      runBadge.className = "badge badge-running";
+      runBadge.textContent = "Running";
+    } else if (run && run.status === "done") {
+      runBadge.className = "badge badge-done";
+      runBadge.textContent = "Completed";
+    } else if (run && run.status === "failed") {
+      runBadge.className = "badge badge-failed";
+      runBadge.textContent = "Errors";
+    } else {
+      runBadge.className = "badge badge-idle";
+      runBadge.textContent = "Idle";
+    }
+
+    const tierName = (run?.tier || state.activeTier || "").toLowerCase();
+    const tierBadge = el("tierBadge");
+    if (tierName && ["tiny", "fast", "smart", "heavy"].includes(tierName)) {
+      tierBadge.style.display = "inline-block";
+      tierBadge.className = `badge badge-tier-${tierName}`;
+      tierBadge.textContent = tierName.toUpperCase();
+    } else {
+      tierBadge.style.display = "none";
+    }
+
+    el("modelName").textContent = run?.model || state.magnitudeActiveModel || "";
+    const tasks = run ? Object.values(run.tasks || {}) : [];
+    const total = tasks.length || run?.total || 0;
+    const done = tasks.filter((t) => t.status === "ok" || t.status === "failed").length;
+    const failed = tasks.filter((t) => t.status === "failed").length;
+    const active = tasks.filter((t) => t.status === "running" || t.status === "retrying").length;
+    const conc = run?.concurrency || state.slotsTotal || 0;
+
+    const tps = run ? liveAggTps(run) : 0;
+    el("mTps").textContent = run ? `${tps.toFixed(1)} t/s` : "—";
+    el("mActive").textContent = `${run?.status === "running" ? active : (state.slotsBusy ?? 0)} / ${conc || "—"}`;
+    el("mProgress").textContent = failed > 0 ? `${done} / ${total} (${failed} err)` : `${done} / ${total}`;
+
+    const pct = total > 0 ? Math.min(100, (done / total) * 100) : 0;
+    el("progressBar").style.width = `${pct}%`;
+
+    if (state.gpu) {
+      const usedG = (state.gpu.used_mib / 1024).toFixed(2);
+      const totG = (state.gpu.total_mib / 1024).toFixed(1);
+      const vpct = Math.min(100, (state.gpu.used_mib / state.gpu.total_mib) * 100);
+      el("mVram").textContent = `${usedG} / ${totG} GiB`;
+      el("mVramBar").style.width = `${vpct}%`;
+      el("mUtil").textContent = `${state.gpu.gpu_util_pct}%`;
+    } else {
+      el("mVram").textContent = "—";
+      el("mUtil").textContent = "—";
+    }
+
+    const anyGpu = state.backendRunning || Boolean(state.magnitudeActiveModel);
+    el("stopBtn").disabled = !anyGpu;
+    el("stopBtn").textContent = anyGpu ? "Stop GPU" : "GPU Stopped";
+
+    if (run) {
+      const elapsed = run.stats?.wall_seconds != null
+        ? `${run.stats.wall_seconds.toFixed(2)}s`
+        : `${Math.max(0, (run.ended_at || Date.now() / 1000) - (run.started_at || Date.now() / 1000)).toFixed(1)}s`;
+      const totTok = run.stats?.total_completion_tokens ?? tasks.reduce((a, b) => a + (b.tokens || 0), 0);
+      el("runMeta").textContent = `run=${run.run_id} · ${totTok.toLocaleString()} tokens · ${elapsed}${run.thinking ? " · thinking" : ""}`;
+    } else {
+      el("runMeta").textContent = state.backendRunning
+        ? `llama-server ready · ${state.slotsTotal || 0} slots`
+        : "llama-server stopped (auto-starts on first swarm run)";
+    }
+  }
+
+  function taskMatches(t) {
+    if (state.filter !== "all" && t.status !== state.filter && !(state.filter === "running" && t.status === "retrying")) {
+      return false;
+    }
+    if (state.search) {
+      const q = state.search.toLowerCase();
+      const hay = `${t.id}\n${t.prompt_preview || ""}\n${t.content || ""}\n${t.error || ""}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  }
+
+  function createCard(t) {
+    const card = document.createElement("div");
+    card.className = `card status-${t.status}`;
+    card.addEventListener("click", () => openModal(t.id));
+
+    const head = document.createElement("div");
+    head.className = "card-head";
+    const idSpan = document.createElement("span");
+    idSpan.className = "card-id";
+    idSpan.title = t.id;
+    const badge = document.createElement("span");
+    badge.className = `badge ${BADGE_CLASS[t.status] || "badge-queued"}`;
+    head.append(idSpan, badge);
+
+    const meta = document.createElement("div");
+    meta.className = "card-meta";
+
+    const prompt = document.createElement("div");
+    prompt.className = "card-prompt";
+    prompt.title = t.prompt_preview || "";
+
+    const out = document.createElement("pre");
+    out.className = "card-out";
+
+    const err = document.createElement("div");
+    err.className = "card-err";
+    err.style.display = "none";
+
+    card.append(head, meta, prompt, out, err);
+    const refs = { card, idSpan, badge, meta, prompt, out, err };
+    cardEls.set(t.id, refs);
+    updateCard(t, refs);
+    return card;
+  }
+
+  function updateCard(t, refs) {
+    if (!refs) return;
+    refs.card.className = `card status-${t.status}`;
+    refs.idSpan.textContent = t.id;
+    refs.badge.className = `badge ${BADGE_CLASS[t.status] || "badge-queued"}`;
+    refs.badge.textContent = STATUS_LABEL[t.status] || t.status;
+
+    const tps = typeof t.tps === "number" && t.tps > 0 ? `${t.tps.toFixed(1)} t/s` : "—";
+    const tok = t.tokens ? `${t.tokens}t` : "0t";
+    const lat = t.latency_s != null ? `${t.latency_s.toFixed(1)}s` : fmtElapsed(t);
+    const att = (t.attempts || 1) > 1 ? ` · try ${t.attempts}` : "";
+    refs.meta.textContent = `${tps} · ${tok} · ${lat}${att}`;
+    refs.prompt.textContent = t.prompt_preview || "";
+
+    const out = refs.out;
+    const nearBottom = out.scrollHeight - out.scrollTop - out.clientHeight < 40;
+    const reasonText = t.reasoning ? t.reasoning : "";
+    const contentText = t.content || "";
+    if (reasonText) {
+      const rSpan = out.querySelector(".card-reason") || document.createElement("span");
+      if (!rSpan.parentNode) {
+        rSpan.className = "card-reason";
+        out.textContent = "";
+        out.appendChild(rSpan);
+        out.appendChild(document.createTextNode(contentText));
+      } else {
+        if (rSpan.nextSibling) rSpan.nextSibling.nodeValue = contentText;
+        else out.appendChild(document.createTextNode(contentText));
+      }
+      rSpan.textContent = reasonText.slice(-500);
+    } else {
+      out.textContent = contentText || (t.status === "queued" ? "waiting for slot..." : (t.status === "running" ? "streaming..." : ""));
+    }
+    if (state.autoScroll && (t.status === "running" || nearBottom)) {
+      out.scrollTop = out.scrollHeight;
+    }
+
+    if (t.error) {
+      refs.err.style.display = "block";
+      refs.err.textContent = t.error;
+    } else {
+      refs.err.style.display = "none";
+    }
+  }
+
+  function rebuildGrid() {
+    const grid = el("grid");
+    const empty = el("emptyState");
+    const run = getSelectedRun();
+    cardEls.clear();
+    grid.innerHTML = "";
+    if (!run || !Object.keys(run.tasks || {}).length) {
+      empty.style.display = "block";
+      return;
+    }
+    empty.style.display = "none";
+    const order = run.task_order || Object.keys(run.tasks);
+    const frag = document.createDocumentFragment();
+    for (const id of order) {
+      const t = run.tasks[id];
+      if (t && taskMatches(t)) frag.appendChild(createCard(t));
+    }
+    grid.appendChild(frag);
+  }
+
+  function openModal(taskId) {
+    state.modalTaskId = taskId;
+    renderModal();
+    el("modalBackdrop").classList.add("open");
+  }
+  function closeModal() {
+    state.modalTaskId = null;
+    el("modalBackdrop").classList.remove("open");
+  }
+  function renderModal() {
+    if (!state.modalTaskId) return;
+    const run = getSelectedRun();
+    const t = run?.tasks?.[state.modalTaskId];
+    if (!t) return;
+    el("modalTitle").textContent = t.id;
+    const b = el("modalBadge");
+    b.className = `badge ${BADGE_CLASS[t.status] || "badge-queued"}`;
+    b.textContent = STATUS_LABEL[t.status] || t.status;
+    el("modalMeta").textContent = `prompt=${t.prompt_tokens || 0}t · output=${t.tokens || 0}t · speed=${(t.tps || 0).toFixed(1)} t/s · latency=${t.latency_s != null ? t.latency_s.toFixed(2) + "s" : fmtElapsed(t)} · attempts=${t.attempts || 1}`;
+    el("modalPrompt").textContent = t.prompt || t.prompt_preview || "";
+
+    if (t.error) {
+      el("modalErrWrap").style.display = "block";
+      el("modalErr").textContent = t.error;
+    } else {
+      el("modalErrWrap").style.display = "none";
+    }
+    if (t.reasoning) {
+      el("modalReasonWrap").style.display = "block";
+      el("modalReason").textContent = t.reasoning;
+    } else {
+      el("modalReasonWrap").style.display = "none";
+    }
+    if (t.parsed_json != null) {
+      el("modalOut").textContent = JSON.stringify(t.parsed_json, null, 2);
+    } else {
+      el("modalOut").textContent = t.content || "";
+    }
+  }
+
+  function flushRender() {
+    state.rafScheduled = false;
+    if (state.dirtyHeader) {
+      state.dirtyHeader = false;
+      renderHeader();
+    }
+    if (state.rebuildGrid) {
+      state.rebuildGrid = false;
+      state.dirtyCards.clear();
+      rebuildGrid();
+    } else if (state.dirtyCards.size > 0) {
+      const run = getSelectedRun();
+      const ids = Array.from(state.dirtyCards);
+      state.dirtyCards.clear();
+      if (run) {
+        let needRebuild = false;
+        for (const id of ids) {
+          const t = run.tasks[id];
+          if (!t) continue;
+          const refs = cardEls.get(id);
+          const shouldShow = taskMatches(t);
+          if (Boolean(refs) !== shouldShow) {
+            needRebuild = true;
+            break;
+          }
+          if (refs) updateCard(t, refs);
+        }
+        if (needRebuild) rebuildGrid();
+      }
+    }
+    if (state.modalTaskId) renderModal();
+  }
+
+  function upsertSummary(summary) {
+    const idx = state.runs.findIndex((r) => r.run_id === summary.run_id);
+    if (idx >= 0) state.runs[idx] = { ...state.runs[idx], ...summary };
+    else state.runs.unshift(summary);
+    state.runs.sort((a, b) => (b.started_at || 0) - (a.started_at || 0));
+    if (state.runs.length > 20) state.runs = state.runs.slice(0, 20);
+  }
+
+  function applyEvent(ev) {
+    if (!ev || !ev.type) return;
+    if (ev.type === "metrics") {
+      state.gpu = ev.gpu;
+      state.slotsTotal = ev.slots_total;
+      state.slotsBusy = ev.slots_busy;
+      state.backendRunning = Boolean(ev.backend_running);
+      state.activeTier = ev.active_tier || null;
+      state.magnitudeActiveModel = ev.magnitude_active_model || null;
+      scheduleRender(false);
+      return;
+    }
+    if (ev.type === "run_start") {
+      const run = ev.run;
+      state.runMap.set(run.run_id, run);
+      upsertSummary({
+        run_id: run.run_id,
+        tier: run.tier || "fast",
+        engine: run.engine || "llama-server",
+        label: run.label,
+        model: run.model,
+        status: run.status,
+        total: (run.task_order || []).length,
+        completed: 0,
+        started_at: run.started_at,
+        stats: null,
+      });
+      state.activeRunId = run.run_id;
+      state.selectedRunId = run.run_id;
+      scheduleRender(true);
+      return;
+    }
+    if (ev.type === "batch") {
+      const run = state.runMap.get(ev.run_id);
+      if (!run) return;
+      const isSelected = state.selectedRunId === ev.run_id;
+      let doneDelta = 0;
+      for (const u of ev.updates || []) {
+        const t = run.tasks[u.id];
+        if (!t) continue;
+        if (u.kind === "worker_start") {
+          t.status = "running";
+          t.attempts = u.attempts || t.attempts || 1;
+          t.started_at = u.ts || Date.now() / 1000;
+          t.content = "";
+          t.reasoning = "";
+          t.error = null;
+          t.tokens = 0;
+          t.tps = 0;
+          t.latency_s = null;
+        } else if (u.kind === "worker_retry") {
+          t.status = "retrying";
+          t.attempts = u.attempts || (t.attempts || 1) + 1;
+          t.error = u.error || null;
+          t.content = "";
+          t.reasoning = "";
+        } else if (u.kind === "worker_delta") {
+          if (t.status === "queued") t.status = "running";
+          if (u.dc) t.content = (t.content || "") + u.dc;
+          if (u.dr) t.reasoning = (t.reasoning || "") + u.dr;
+          if (typeof u.tok === "number") t.tokens = u.tok;
+          if (typeof u.tps === "number") t.tps = u.tps;
+        } else if (u.kind === "worker_done") {
+          const wasDone = t.status === "ok" || t.status === "failed";
+          t.status = u.ok ? "ok" : "failed";
+          if (!wasDone) doneDelta += 1;
+          if (u.content != null) t.content = u.content;
+          if (u.reasoning != null) t.reasoning = u.reasoning;
+          if (u.parsed_json !== undefined) t.parsed_json = u.parsed_json;
+          t.error = u.error || null;
+          if (typeof u.tokens === "number") t.tokens = u.tokens;
+          if (typeof u.prompt_tokens === "number") t.prompt_tokens = u.prompt_tokens;
+          if (typeof u.tps === "number") t.tps = u.tps;
+          if (typeof u.latency_s === "number") t.latency_s = u.latency_s;
+          if (typeof u.attempts === "number") t.attempts = u.attempts;
+          t.finished_at = u.ts || Date.now() / 1000;
+        }
+        if (isSelected) state.dirtyCards.add(u.id);
+      }
+      if (doneDelta > 0) {
+        const s = state.runs.find((r) => r.run_id === ev.run_id);
+        if (s) s.completed = (s.completed || 0) + doneDelta;
+      }
+      if (isSelected) scheduleRender(false);
+      else {
+        state.dirtyHeader = true;
+        scheduleRender(false);
+      }
+      return;
+    }
+    if (ev.type === "run_end") {
+      const run = state.runMap.get(ev.run_id);
+      if (run) {
+        run.status = ev.status || "done";
+        run.ended_at = ev.ended_at || Date.now() / 1000;
+        run.stats = ev.stats || null;
+      }
+      upsertSummary({
+        run_id: ev.run_id,
+        status: ev.status || "done",
+        completed: ev.stats?.total_tasks ?? 0,
+        total: ev.stats?.total_tasks ?? 0,
+        stats: ev.stats || null,
+      });
+      if (state.activeRunId === ev.run_id) state.activeRunId = null;
+      scheduleRender(false);
+    }
+  }
+
+  async function loadInitialState() {
+    const resp = await fetch("/api/state");
+    const data = await resp.json();
+    state.gpu = data.gpu;
+    state.slotsTotal = data.slots_total;
+    state.slotsBusy = data.slots_busy;
+    state.backendRunning = Boolean(data.backend_running);
+    state.activeTier = data.active_tier || null;
+    state.magnitudeActiveModel = data.magnitude_active_model || null;
+    state.runs = (data.runs || []).map((r) => r.summary || r);
+    for (const r of data.runs || []) {
+      if (r.full) state.runMap.set(r.full.run_id, r.full);
+    }
+    state.activeRunId = data.active_run_id || null;
+    if (!state.selectedRunId || !state.runs.some((r) => r.run_id === state.selectedRunId)) {
+      state.selectedRunId = state.activeRunId || state.runs[0]?.run_id || null;
+    }
+    scheduleRender(true);
+  }
+
+  function connectEvents() {
+    const es = new EventSource("/api/events");
+    es.onopen = () => {
+      el("connDot").className = "dot live";
+      el("connBadge").className = "badge badge-live";
+      el("connBadge").textContent = "Live";
+    };
+    es.onmessage = (msg) => {
+      try {
+        applyEvent(JSON.parse(msg.data));
+      } catch {}
+    };
+    es.onerror = () => {
+      el("connDot").className = "dot warn";
+      el("connBadge").className = "badge badge-reconn";
+      el("connBadge").textContent = "Reconnecting";
+    };
+  }
+
+  el("runSelect").addEventListener("change", async (e) => {
+    const id = e.target.value;
+    state.selectedRunId = id;
+    if (!state.runMap.has(id)) {
+      const resp = await fetch(`/api/run/${encodeURIComponent(id)}`);
+      if (resp.ok) state.runMap.set(id, await resp.json());
+    }
+    scheduleRender(true);
+  });
+
+  el("filterPills").addEventListener("click", (e) => {
+    const btn = e.target.closest(".pill");
+    if (!btn) return;
+    for (const p of el("filterPills").querySelectorAll(".pill")) p.classList.remove("active");
+    btn.classList.add("active");
+    state.filter = btn.dataset.filter;
+    scheduleRender(true);
+  });
+
+  el("searchBox").addEventListener("input", (e) => {
+    state.search = e.target.value.trim();
+    scheduleRender(true);
+  });
+
+  el("autoScroll").addEventListener("change", (e) => {
+    state.autoScroll = e.target.checked;
+  });
+
+  el("stopBtn").addEventListener("click", async () => {
+    el("stopBtn").disabled = true;
+    el("stopBtn").textContent = "Stopping...";
+    try { await fetch("/api/stop-backend", { method: "POST" }); } catch {}
+    scheduleRender(false);
+  });
+
+  el("modalClose").addEventListener("click", closeModal);
+  el("modalBackdrop").addEventListener("click", (e) => {
+    if (e.target === el("modalBackdrop")) closeModal();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeModal();
+  });
+
+  setInterval(() => {
+    const run = getSelectedRun();
+    if (run && run.status === "running") {
+      for (const t of Object.values(run.tasks || {})) {
+        if (t.status === "running" || t.status === "retrying") state.dirtyCards.add(t.id);
+      }
+      scheduleRender(false);
+    }
+  }, 500);
+
+  loadInitialState().then(connectEvents).catch(() => connectEvents());
+})();
+</script>
+</body>
+</html>

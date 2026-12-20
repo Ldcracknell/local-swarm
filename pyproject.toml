@@ -1,0 +1,9 @@
+[project]
+name = "local-swarm"
+version = "0.1.0"
+description = "Local RTX 5070 Qwen3.5-4B continuous-batching swarm MCP server for T3 Code"
+requires-python = ">=3.11"
+dependencies = [
+    "mcp>=1.9.0",
+    "httpx>=0.28.0",
+]

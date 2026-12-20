@@ -1,0 +1,11 @@
+models
+models/
+*.gguf
+.venv/
+__pycache__/
+*.py[cod]
+*.log
+state.json
+monitor.json
+last_used
+*.tmp
