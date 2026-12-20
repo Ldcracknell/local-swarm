@@ -57,6 +57,16 @@ Exposed MCP tools:
 - `swarm_run` — fan out prompts in parallel with shared prefix caching, optional `json_schema`, and `thinking`
 - `swarm_map_files` — apply one instruction across files/globs in parallel
 
+### 4. Link the Agent Skill (optional, opt-in)
+`skills/local-swarm/SKILL.md` teaches agents the 4-tier routing table, funnel-wave pattern, and live dashboard preference — and only activates when you explicitly ask to use `local-swarm`:
+
+```bash
+mkdir -p ~/.agents/skills
+ln -s /path/to/local-swarm/skills/local-swarm ~/.agents/skills/local-swarm
+```
+
+`~/.agents/skills/` is natively discovered by Antigravity, Codex, and OpenCode (for Claude Code, also symlink `~/.claude/skills/local-swarm`).
+
 ## CLI Usage
 
 ```bash
@@ -81,3 +91,4 @@ Runs automatically on **`http://127.0.0.1:8090`** (uses 0 MB VRAM). Shows every 
 - `dashboard.html` — zero-dependency single-page live dashboard UI
 - `server.py` — MCP `stdio` server (`mcp` 2.x `MCPServer`) with progress notifications
 - `cli.py` — CLI wrapper including `local-swarm watch`
+- `skills/local-swarm/SKILL.md` — opt-in cross-tool Agent Skill for Boss routing and live dashboard workflow

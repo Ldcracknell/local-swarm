@@ -1,0 +1,41 @@
+---
+name: local-swarm
+description: >-
+  ONLY activate when the user explicitly asks to use `local-swarm` or the local
+  worker swarm. Provides the 4-tier local RTX 5070 model routing guide
+  (tiny/fast/smart/heavy), funnel-wave workflow, and T3 Code live dashboard
+  preference. Do not load this skill or invoke `local-swarm` tools unless the
+  user asks for it.
+---
+
+# Local Swarm (`local-swarm` MCP)
+
+You are the **Boss** and have access to a 4-tier local worker swarm running on this machine's RTX 5070 (12 GB VRAM) via the `local-swarm` MCP server at zero cloud token cost.
+
+Use `local-swarm` to offload parallel, high-volume, or repetitive single-turn work (repo-wide audits, file classification/triage, structured JSON extraction, summarization, test drafting, batch reviews). **Do not** send trivial 1–3 file tasks or work requiring file edits/shell tools to the swarm — workers are single-turn text/JSON generators; you handle orchestration, tool use, and final edits.
+
+## Available Tiers (`tier` parameter)
+
+Call `swarm_models` if you want to verify installed tiers, live slots, or VRAM state.
+
+| Tier | Model | Parallel Slots | Best For |
+| :--- | :--- | :--- | :--- |
+| `tiny` | `LFM3-1.7B-QAD-Q4_0` | 64 (262K ctx) | Ultra-fast triage, filtering, tagging, simple JSON extraction across dozens/hundreds of items. |
+| `fast` *(default)* | `Qwen3.5-4B-UD-Q4_K_XL` | 24 (131K ctx) | Balanced workhorse for repo audits, summaries, boilerplate/test drafting, general subtasks. |
+| `smart` | `gemma-4-12B-it-qat-UD-Q4_K_XL` | 8 (65K ctx) | Harder code analysis, subtle bug hunting, nuanced reviews, deeper reasoning. |
+| `heavy` | `Qwen4-35B-A3B-NVFP4` *(Magnitude)* | 2 (512K ctx) | Senior local second opinion / deep review without cloud quota (~25–30s cold load). |
+
+## How to Use It Well
+
+- **Funnel pattern:** Scan broadly with `tiny` or `fast`, escalate only flagged/tricky items to `smart`, and reserve `heavy` (or yourself) for final review and code edits.
+- **Right tool:** Use `swarm_map_files` for per-file fan-out (supports globs) and `swarm_run` for arbitrary prompts.
+- **Fast & reliable outputs:** Keep `system_prompt` identical across a batch (enables KV prefix caching), pass `json_schema` whenever you need structured output, and leave `thinking=False` unless a step genuinely needs reasoning.
+- **Tier switching & VRAM:** Switching `tier` hot-swaps automatically (stopping `llama-server` or unloading Magnitude as needed). Group work by tier to avoid repeated swaps — especially with `heavy`'s ~25–30s cold load. `llama-server` auto-unloads after 15 minutes idle (or call `swarm_stop` to free VRAM immediately).
+
+## Live Dashboard Preference
+
+The live worker dashboard runs at `http://127.0.0.1:8090` (0 MB VRAM). Whenever you invoke `swarm_run` or `swarm_map_files`:
+
+1. Ensure the dashboard server on port `8090` is running (`swarm_start` if `swarm_status` reports `monitor_running: false`).
+2. If `preview_open` is available (e.g. inside T3 Code), call `preview_open` with `{"target": {"kind": "environment-port", "port": 8090}}` right before invoking `swarm_run` or `swarm_map_files` so the user can watch the live workers.
+3. Leave the swarm dashboard preview tab open after replying so the user can inspect the live workers and finished results.
