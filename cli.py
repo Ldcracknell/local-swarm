@@ -137,6 +137,28 @@ def cmd_bench(args: argparse.Namespace) -> None:
     print(json.dumps(summary, indent=2))
 
 
+def cmd_run(args: argparse.Namespace) -> None:
+    tasks = [{"id": f"task-{i}", "prompt": p} for i, p in enumerate(args.prompts)]
+    res = asyncio.run(
+        runner.run_swarm_tasks(
+            tasks=tasks,
+            system_prompt=args.system or "",
+            tier=args.tier,
+            thinking=args.thinking,
+            max_tokens=args.max_tokens,
+            temperature=args.temperature,
+            slots=args.slots,
+            retries=args.retries,
+            tools=args.tools,
+            working_dir=args.cwd,
+            max_turns=args.max_turns,
+            unload_magnitude=not args.no_unload_magnitude,
+            label=f"[{args.tier}] run ({len(tasks)}, tools={args.tools})",
+        )
+    )
+    print(json.dumps(res, indent=2))
+
+
 def _apply_event_local(view: dict[str, Any], ev: dict[str, Any]) -> None:
     etype = ev.get("type")
     if etype == "metrics":
@@ -336,6 +358,21 @@ def main() -> None:
     p_bench.add_argument("--concurrency", type=int, default=None)
     p_bench.add_argument("--no-unload-magnitude", action="store_true")
     p_bench.set_defaults(func=cmd_bench)
+
+    p_run = sub.add_parser("run", help="Run one or more prompts with optional multi-turn tool calling")
+    p_run.add_argument("--tier", choices=list(backend.TIERS.keys()), default=backend.DEFAULT_TIER)
+    p_run.add_argument("--tools", choices=["none", "readonly", "full"], default="none")
+    p_run.add_argument("--cwd", default=None, help="Working directory for tool calls (defaults to current dir)")
+    p_run.add_argument("--max-turns", type=int, default=8)
+    p_run.add_argument("--slots", type=int, default=None)
+    p_run.add_argument("--max-tokens", type=int, default=1024)
+    p_run.add_argument("--temperature", type=float, default=0.2)
+    p_run.add_argument("--retries", type=int, default=1)
+    p_run.add_argument("--system", default="")
+    p_run.add_argument("--thinking", action="store_true")
+    p_run.add_argument("--no-unload-magnitude", action="store_true")
+    p_run.add_argument("prompts", nargs="+", help="One or more prompts to run in parallel")
+    p_run.set_defaults(func=cmd_run)
 
     args = parser.parse_args()
     args.func(args)

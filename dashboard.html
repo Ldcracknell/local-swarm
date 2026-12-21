@@ -539,6 +539,59 @@
     text-overflow: ellipsis;
   }
 
+  .card-tool-line {
+    padding: 0 10px 5px 24px;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    color: #93c5fd;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .tool-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .tool-entry {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 6px 9px;
+    font-family: var(--mono);
+    font-size: 11px;
+  }
+  .tool-entry-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 2px;
+  }
+  .tool-entry-name {
+    color: #93c5fd;
+    font-weight: 600;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .tool-entry-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--dim);
+    font-size: 10px;
+    flex-shrink: 0;
+  }
+  .tool-entry-res {
+    color: var(--muted);
+    font-size: 10.5px;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
   .card-body {
     border-top: 1px solid rgba(32, 41, 57, 0.72);
     padding: 7px 10px;
@@ -917,6 +970,10 @@
       <div id="modalReasonWrap" style="display:none;">
         <div class="section-label" style="margin-bottom:4px;">Reasoning</div>
         <pre id="modalReason" class="modal-pre reason"></pre>
+      </div>
+      <div id="modalToolsWrap" style="display:none;">
+        <div class="section-label" style="margin-bottom:4px;">Tool Calls</div>
+        <div id="modalTools" class="tool-list"></div>
       </div>
       <div>
         <div class="section-label" style="margin-bottom:4px;">Prompt</div>
@@ -1312,6 +1369,7 @@
       parts.push(`<span class="summary-item"><strong class="num">${fmtTokens(totTok)}</strong> tok</span>`);
       parts.push(`<span class="summary-item num">${elapsed}</span>`);
       if (run.thinking) parts.push(`<span class="summary-item">thinking</span>`);
+      if (run.tools && run.tools !== "none") parts.push(`<span class="summary-item">tools: ${escapeHtml(run.tools)}</span>`);
       let html = parts.join(`<span class="summary-sep">·</span>`);
       if (countErr > 0) {
         html += ` <button type="button" class="err-pill num" id="errJumpBtn">${countErr} err</button>`;
@@ -1380,14 +1438,18 @@
     const prompt = document.createElement("div");
     prompt.className = "card-prompt";
 
+    const toolLine = document.createElement("div");
+    toolLine.className = "card-tool-line";
+    toolLine.style.display = "none";
+
     const compactSum = document.createElement("div");
     compactSum.className = "compact-summary";
 
     const body = document.createElement("div");
     body.className = "card-body";
 
-    card.append(head, prompt, compactSum, body);
-    const refs = { card, statusDot, fname, dir, stats, badge, prompt, compactSum, body, lastMode: "" };
+    card.append(head, prompt, toolLine, compactSum, body);
+    const refs = { card, statusDot, fname, dir, stats, badge, prompt, toolLine, compactSum, body, lastMode: "" };
     cardEls.set(t.id, refs);
     updateCard(t, refs);
     return card;
@@ -1405,11 +1467,22 @@
     refs.dir.textContent = disp.dir;
     refs.dir.style.display = disp.dir ? "block" : "none";
 
+    const tcs = Array.isArray(t.tool_calls) ? t.tool_calls : [];
     const tps = typeof t.tps === "number" && t.tps > 0 ? `${t.tps.toFixed(0)}t/s` : "";
     const tok = t.tokens ? `${t.tokens}t` : "";
     const lat = t.latency_s != null ? `${t.latency_s.toFixed(1)}s` : (t.started_at ? fmtElapsed(t) : "");
+    const tcStat = tcs.length ? `${tcs.length} ${tcs.length === 1 ? "tool" : "tools"}` : "";
     const att = (t.attempts || 1) > 1 ? `try ${t.attempts}` : "";
-    refs.stats.textContent = [tps, tok, lat, att].filter(Boolean).join(" · ") || "—";
+    refs.stats.textContent = [tcStat, tps, tok, lat, att].filter(Boolean).join(" · ") || "—";
+
+    if (tcs.length && (t.status === "running" || t.status === "retrying")) {
+      const lastTc = tcs[tcs.length - 1];
+      refs.toolLine.style.display = "block";
+      refs.toolLine.textContent = `⚙ ${lastTc.name}(${lastTc.args_preview || ""})`;
+      refs.toolLine.title = refs.toolLine.textContent;
+    } else {
+      refs.toolLine.style.display = "none";
+    }
 
     const showPill = t.status === "running" || t.status === "retrying" || t.status === "failed";
     if (showPill) {
@@ -1574,6 +1647,27 @@
       el("modalReasonWrap").style.display = "none";
     }
 
+    const tcs = Array.isArray(t.tool_calls) ? t.tool_calls : [];
+    if (tcs.length) {
+      el("modalToolsWrap").style.display = "block";
+      el("modalTools").innerHTML = tcs.map((tc) => {
+        const dotCls = tc.ok ? "dot ok" : "dot fail";
+        const preview = tc.result_preview ? `<div class="tool-entry-res">${escapeHtml(tc.result_preview)}</div>` : "";
+        return (
+          `<div class="tool-entry">` +
+            `<div class="tool-entry-head">` +
+              `<span class="tool-entry-name">${escapeHtml(tc.name)}(${escapeHtml(tc.args_preview || "")})</span>` +
+              `<span class="tool-entry-meta"><span class="${dotCls}"></span><span>t${escapeHtml(tc.turn ?? 1)} · ${escapeHtml(tc.ms ?? 0)}ms</span></span>` +
+            `</div>` +
+            preview +
+          `</div>`
+        );
+      }).join("");
+    } else {
+      el("modalToolsWrap").style.display = "none";
+      el("modalTools").innerHTML = "";
+    }
+
     const hasJson = Boolean(tryParseJson(t));
     const rawBtn = el("modalRawToggle");
     rawBtn.style.display = hasJson ? "inline-block" : "none";
@@ -1671,6 +1765,7 @@
           t.content = "";
           t.reasoning = "";
           t.error = null;
+          t.tool_calls = [];
           t.tokens = 0;
           t.tps = 0;
           t.latency_s = null;
@@ -1680,6 +1775,13 @@
           t.error = u.error || null;
           t.content = "";
           t.reasoning = "";
+          t.tool_calls = [];
+        } else if (u.kind === "worker_tool") {
+          if (t.status === "queued") t.status = "running";
+          if (u.tool && typeof u.tool === "object") {
+            if (!Array.isArray(t.tool_calls)) t.tool_calls = [];
+            if (t.tool_calls.length < 60) t.tool_calls.push(u.tool);
+          }
         } else if (u.kind === "worker_delta") {
           if (t.status === "queued") t.status = "running";
           if (u.dc) t.content = (t.content || "") + u.dc;
@@ -1693,6 +1795,7 @@
           if (u.content != null) t.content = u.content;
           if (u.reasoning != null) t.reasoning = u.reasoning;
           if (u.parsed_json !== undefined) t.parsed_json = u.parsed_json;
+          if (Array.isArray(u.tool_calls)) t.tool_calls = u.tool_calls;
           t.error = u.error || null;
           if (typeof u.tokens === "number") t.tokens = u.tokens;
           if (typeof u.prompt_tokens === "number") t.prompt_tokens = u.prompt_tokens;

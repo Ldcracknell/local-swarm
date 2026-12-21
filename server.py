@@ -31,6 +31,9 @@ mcp = MCPServer(
         "- `smart`: Gemma 4 12B (UD-Q4_K_XL, mini-swarm) — harder coding, subtle bugs, deeper reasoning.\n"
         "- `heavy`: Qwen4 35B-A3B (NVFP4 via Magnitude, 1-2 workers, ~25-30s cold load) — senior local review without cloud quota.\n"
         "Best pattern: run a funnel wave (`tiny`/`fast` over many files -> `smart` on flagged items -> `heavy` or Boss final review). "
+        "Workers support multi-turn tool calling on any tier via `tools`: `none` (default single-turn), "
+        "`readonly` (`read_file`, `list_dir`, `glob_files`, `grep_search` — safe in parallel), or "
+        "`full` (adds `write_file`, `edit_file`, `run_command` scoped to `working_dir`). Pass `working_dir` and `max_turns` (default 8, max 30). "
         "Switching tiers hot-swaps automatically (stopping Magnitude or llama-server as needed). "
         "Prefer a shared system_prompt for prefix caching, json_schema for structured outputs, and thinking=False unless needed. "
         "Live worker streaming dashboard: http://127.0.0.1:8090 (or `local-swarm watch` in a terminal). "
@@ -106,13 +109,20 @@ async def swarm_run(
     slots: int | None = None,
     retries: int = 1,
     unload_magnitude: bool = True,
+    tools: str = "none",
+    working_dir: str | None = None,
+    max_turns: int = 8,
 ) -> dict[str, Any]:
     """Fan out many independent prompts in parallel across local workers at the chosen `tier`.
 
     `tier` may be `tiny` (LFM3 1.7B), `fast` (Qwen3.5 4B, default), `smart` (Gemma 4 12B),
     or `heavy` (Qwen4 35B-A3B via Magnitude). Pass `slots` to override the backend's slot
-    count (e.g., `slots=256` on `tiny` for large batches of short prompts). Each element of
-    `tasks` may be a prompt string
+    count (e.g., `slots=256` on `tiny` for large batches of short prompts). Set `tools` to
+    `none` (default single-turn), `readonly` (`read_file`, `list_dir`, `glob_files`,
+    `grep_search`), or `full` (adds `write_file`, `edit_file`, `run_command` scoped to
+    `working_dir`) with `max_turns` (default 8, max 30). When running multiple `tools="full"`
+    workers concurrently, assign disjoint files/dirs so they do not overwrite each other.
+    Each element of `tasks` may be a prompt string
     or `{"id": "...", "prompt": "..."}`. Keep `system_prompt` identical across tasks so
     prefix caching reuses it across slots. When `json_schema` is provided, output is
     strictly schema-constrained and parsed into `parsed_json`. Per user preference, ensure
@@ -143,6 +153,9 @@ async def swarm_run(
         slots=slots,
         retries=retries,
         unload_magnitude=unload_magnitude,
+        tools=tools,
+        working_dir=working_dir,
+        max_turns=max_turns,
         on_progress=_progress,
     )
 
@@ -162,13 +175,19 @@ async def swarm_map_files(
     slots: int | None = None,
     retries: int = 1,
     unload_magnitude: bool = True,
+    tools: str = "none",
+    working_dir: str | None = None,
+    max_turns: int = 8,
 ) -> dict[str, Any]:
     """Run one instruction across many files (supports glob patterns) in parallel at the chosen `tier`.
 
     `tier` may be `tiny` (LFM3 1.7B), `fast` (Qwen3.5 4B, default), `smart` (Gemma 4 12B),
     or `heavy` (Qwen4 35B-A3B via Magnitude). Pass `slots` to override the backend's slot
-    count (e.g., `slots=256` on `tiny` for large batches of short files/prompts). Skips
-    binary files and truncates files larger
+    count (e.g., `slots=256` on `tiny` for large batches of short files/prompts). Set `tools`
+    to `none` (default single-turn), `readonly` (`read_file`, `list_dir`, `glob_files`,
+    `grep_search`), or `full` (adds `write_file`, `edit_file`, `run_command` scoped to
+    `working_dir`) with `max_turns` (default 8, max 30). Skips binary files and truncates
+    files larger
     than `max_chars_per_file`. Per user preference, ensure `monitor_running` is true (via
     `swarm_start` if needed), call `preview_status` first, and only call
     `preview_open(target={"kind": "environment-port", "port": 8090})` (with
@@ -198,6 +217,9 @@ async def swarm_map_files(
         slots=slots,
         retries=retries,
         unload_magnitude=unload_magnitude,
+        tools=tools,
+        working_dir=working_dir,
+        max_turns=max_turns,
         on_progress=_progress,
     )
 

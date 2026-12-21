@@ -12,7 +12,7 @@ description: >-
 
 You are the **Boss** and have access to a 4-tier local worker swarm running on this machine's RTX 5070 (12 GB VRAM) via the `local-swarm` MCP server at zero cloud token cost.
 
-Use `local-swarm` to offload parallel, high-volume, or repetitive single-turn work (repo-wide audits, file classification/triage, structured JSON extraction, summarization, test drafting, batch reviews). **Do not** send trivial 1–3 file tasks or work requiring file edits/shell tools to the swarm — workers are single-turn text/JSON generators; you handle orchestration, tool use, and final edits.
+Use `local-swarm` to offload parallel, high-volume, or repetitive work (repo-wide audits, file classification/triage, structured JSON extraction, summarization, test drafting, batch reviews) **and** multi-turn tool-using subtasks (codebase exploration, targeted edits, running checks/tests) on any tier. **Do not** send trivial 1-file tasks to the swarm unless the user wants local execution; you handle top-level orchestration and final verification.
 
 ## Available Tiers (`tier` parameter)
 
@@ -30,6 +30,12 @@ Call `swarm_models` if you want to verify installed tiers, live slots, or VRAM s
 - **Funnel pattern:** Scan broadly with `tiny` or `fast`, escalate only flagged/tricky items to `smart`, and reserve `heavy` (or yourself) for final review and code edits.
 - **Right tool:** Use `swarm_map_files` for per-file fan-out (supports globs) and `swarm_run` for arbitrary prompts.
 - **Fast & reliable outputs:** Keep `system_prompt` identical across a batch (enables KV prefix caching), pass `json_schema` whenever you need structured output, and leave `thinking=False` unless a step genuinely needs reasoning.
+- **Tool calling (`tools`, `working_dir`, `max_turns`):** Any tier (`tiny`, `fast`, `smart`, `heavy`) can run multi-turn tool loops with live call traces on `http://127.0.0.1:8090`:
+  - `tools="none"` *(default)*: fastest single-turn fan-out for pure text/JSON batches.
+  - `tools="readonly"` (`read_file`, `list_dir`, `glob_files`, `grep_search`): safe across parallel workers so they can inspect related files and follow imports on their own. Always pass `working_dir`.
+  - `tools="full"` (adds `write_file`, `edit_file`, `run_command`): lets workers edit files and run commands/tests inside `working_dir` (writes are scoped to `working_dir`). When running multiple `tools="full"` workers concurrently, assign disjoint files/dirs so they don't overwrite each other.
+  - Tune `max_turns` (default `8`, max `30`) for deeper multi-step tasks.
+- **Standalone agentic Qwen4 (worktree):** For full autonomous multi-turn coding with `Qwen4 35B-A3B` in an isolated git worktree, you can also use T3 Code's `delegate_task` targeting `opencode` (connected to Magnitude). Call `swarm_stop` first if `llama-server` is holding VRAM.
 - **High-concurrency `tiny` (`slots=256`):** Default `64` slots (~5.2 GiB VRAM, ~4K avg tokens/worker) is best for general `tiny` work. Pass `slots=256` (on `swarm_run`, `swarm_map_files`, or `swarm_start`) when blasting >64 short prompts (triage/tagging/short JSON — measured 5.75 GiB VRAM, ~814 tok/s, ~1K avg tokens/worker at default 262K ctx; raise `ctx_size=524288` via `swarm_start` if prompts are longer).
 - **Tier switching & VRAM:** Switching `tier` hot-swaps automatically (stopping `llama-server` or unloading Magnitude as needed). Group work by tier to avoid repeated swaps — especially with `heavy`'s ~25–30s cold load. `llama-server` auto-unloads after 15 minutes idle (or call `swarm_stop` to free VRAM immediately).
 

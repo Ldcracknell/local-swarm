@@ -51,8 +51,8 @@ MCP tools exposed:
 - `swarm_status` — check running tier, active slots, GPU VRAM, dashboard URL, and Magnitude status
 - `swarm_start` — start or switch to a tier (`tiny`, `fast`, `smart`, `heavy`)
 - `swarm_stop` — stop `llama-server` (and optionally Magnitude) to free VRAM immediately
-- `swarm_run` — run a list of prompts in parallel (supports shared `system_prompt`, `json_schema`, `thinking`, and `slots` override)
-- `swarm_map_files` — run one instruction across multiple files or globs in parallel (supports `slots` override)
+- `swarm_run` — run prompts in parallel (supports shared `system_prompt`, `json_schema`, `thinking`, `slots`, and tool calling via `tools="none"|"readonly"|"full"`, `working_dir`, `max_turns`)
+- `swarm_map_files` — run one instruction across multiple files or globs in parallel (supports `slots`, `tools`, `working_dir`, and `max_turns`)
 
 ### 4. Link the opt-in Agent Skill *(optional)*
 `skills/local-swarm/SKILL.md` gives agents the tier guide and dashboard workflow **only when you explicitly ask to use `local-swarm`** (stays dormant otherwise):
@@ -73,7 +73,8 @@ local-swarm models              # List tiers and install status
 local-swarm status              # Running tier, VRAM, and Magnitude status
 local-swarm start --tier fast          # Start or switch backend + dashboard (add --slots N to override)
 local-swarm bench --tier tiny --slots 256  # Run a parallel JSON benchmark (up to 256 workers on tiny)
-local-swarm watch               # Watch workers live in the terminal
+local-swarm run --tier smart --tools full --cwd . "Fix the bug in foo.py and run pytest"
+local-swarm watch                          # Watch workers live in the terminal
 local-swarm monitor status      # Manage dashboard server (start|stop|status)
 local-swarm stop                # Free GPU memory now
 ```
@@ -82,7 +83,8 @@ local-swarm stop                # Free GPU memory now
 
 - `server.py` — MCP server exposing the `swarm_*` tools
 - `backend.py` — tier config, `llama-server` / Magnitude switching, VRAM checks, and idle timeout
-- `runner.py` — parallel request runner, JSON schema parsing, and dashboard progress updates
+- `tools.py` — multi-turn worker tools (`readonly`: read/list/glob/grep; `full`: + write/edit/run_command) with per-file locks
+- `runner.py` — parallel request runner, multi-turn tool loop, JSON schema parsing, and dashboard progress updates
 - `monitor.py` — background dashboard server on port `8090`
 - `dashboard.html` — web UI for live workers and run history
 - `cli.py` — `local-swarm` CLI and terminal watcher

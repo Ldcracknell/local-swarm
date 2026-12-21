@@ -125,6 +125,7 @@ class MonitorHub:
             "model": run.get("model"),
             "concurrency": run.get("concurrency"),
             "thinking": run.get("thinking", False),
+            "tools": run.get("tools", "none"),
             "status": run.get("status", "running"),
             "total": len(run.get("task_order", [])),
             "completed": completed,
@@ -174,6 +175,7 @@ class MonitorHub:
                         t["content"] = ""
                         t["reasoning"] = ""
                         t["error"] = None
+                        t["tool_calls"] = []
                         t["tokens"] = 0
                         t["tps"] = 0.0
                         t["latency_s"] = None
@@ -183,6 +185,15 @@ class MonitorHub:
                         t["error"] = u.get("error")
                         t["content"] = ""
                         t["reasoning"] = ""
+                        t["tool_calls"] = []
+                    elif kind == "worker_tool":
+                        if t["status"] == "queued":
+                            t["status"] = "running"
+                        tool_ev = u.get("tool")
+                        if isinstance(tool_ev, dict):
+                            tc_list = t.setdefault("tool_calls", [])
+                            if len(tc_list) < 60:
+                                tc_list.append(tool_ev)
                     elif kind == "worker_delta":
                         if t["status"] == "queued":
                             t["status"] = "running"
@@ -202,6 +213,8 @@ class MonitorHub:
                             t["reasoning"] = u["reasoning"]
                         if "parsed_json" in u:
                             t["parsed_json"] = u["parsed_json"]
+                        if u.get("tool_calls") is not None:
+                            t["tool_calls"] = u["tool_calls"]
                         t["error"] = u.get("error")
                         if isinstance(u.get("tokens"), (int, float)):
                             t["tokens"] = int(u["tokens"])
