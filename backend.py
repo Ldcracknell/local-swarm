@@ -78,7 +78,7 @@ TIERS: dict[str, dict[str, Any]] = {
         "ctx_size": 262144,
         "per_slot_ctx": 16384,
         "min_free_vram_mib": 3500,
-        "description": "Ultra-fast mega-swarm (1.05 GB LFM3 1.7B, 64 slots default, up to 256 via slots=256) for high-volume triage, classification, JSON extraction, and filtering.",
+        "description": "Ultra-fast mega-swarm (1.05 GB LFM3 1.7B, 64 rec / 256 max slots) for high-volume triage, classification, JSON extraction, and filtering.",
     },
     "fast": {
         "tier": "fast",
@@ -90,7 +90,7 @@ TIERS: dict[str, dict[str, Any]] = {
         "ctx_size": 131072,
         "per_slot_ctx": 16384,
         "min_free_vram_mib": 7000,
-        "description": "Balanced default workhorse (2.91 GB Qwen3.5 4B) for repo audits, summaries, test drafting, and general coding subtasks.",
+        "description": "Balanced default workhorse (2.91 GB Qwen3.5 4B, 24 rec / 48 max slots) for repo audits, summaries, test drafting, and general coding subtasks.",
     },
     "smart": {
         "tier": "smart",
@@ -102,7 +102,7 @@ TIERS: dict[str, dict[str, Any]] = {
         "ctx_size": 65536,
         "per_slot_ctx": 16384,
         "min_free_vram_mib": 8200,
-        "description": "Smarter mini-swarm (6.72 GB Gemma 4 12B) for harder coding, subtle bug hunting, and deeper reasoning.",
+        "description": "Smarter mini-swarm (6.72 GB Gemma 4 12B, 8 rec / 12 max slots) for harder coding, subtle bug hunting, and deeper reasoning.",
     },
     "heavy": {
         "tier": "heavy",
@@ -115,7 +115,7 @@ TIERS: dict[str, dict[str, Any]] = {
         "ctx_size": 524288,
         "per_slot_ctx": 524288,
         "min_free_vram_mib": 6500,
-        "description": "Senior local reviewer (Qwen4 35B-A3B NVFP4 via Magnitude, ~25-30s cold load) for deep second opinions without cloud quota.",
+        "description": "Senior local reviewer (Qwen4 35B-A3B NVFP4 via Magnitude, 2 rec / 2 max slots, ~25-30s cold load) for deep second opinions without cloud quota.",
     },
 }
 

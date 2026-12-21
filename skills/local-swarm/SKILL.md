@@ -18,12 +18,12 @@ Use `local-swarm` to offload parallel, high-volume, or repetitive work (repo-wid
 
 Call `swarm_models` if you want to verify installed tiers, live slots, or VRAM state.
 
-| Tier | Model | Parallel Slots | Best For |
+| Tier | Model | Parallel Slots (Rec / Max) | Best For |
 | :--- | :--- | :--- | :--- |
-| `tiny` | `LFM3-1.7B-QAD-Q4_0` | 64 *(up to 256)* (262K ctx) | Ultra-fast triage, filtering, tagging, simple JSON extraction; pass `slots=256` for huge batches of short prompts. |
-| `fast` *(default)* | `Qwen3.5-4B-UD-Q4_K_XL` | 24 (131K ctx) | Balanced workhorse for repo audits, summaries, boilerplate/test drafting, general subtasks. |
-| `smart` | `gemma-4-12B-it-qat-UD-Q4_K_XL` | 8 (65K ctx) | Harder code analysis, subtle bug hunting, nuanced reviews, deeper reasoning. |
-| `heavy` | `Qwen4-35B-A3B-NVFP4` *(Magnitude)* | 2 (512K ctx) | Senior local second opinion / deep review without cloud quota (~25–30s cold load). |
+| `tiny` | `LFM3-1.7B-QAD-Q4_0` | 64 rec / 256 max (262K ctx) | Ultra-fast triage, filtering, tagging, simple JSON extraction; pass `slots=256` for huge batches of short prompts. |
+| `fast` *(default)* | `Qwen3.5-4B-UD-Q4_K_XL` | 24 rec / 48 max (131K ctx) | Balanced workhorse for repo audits, summaries, boilerplate/test drafting, general subtasks. |
+| `smart` | `gemma-4-12B-it-qat-UD-Q4_K_XL` | 8 rec / 12 max (65K ctx) | Harder code analysis, subtle bug hunting, nuanced reviews, deeper reasoning. |
+| `heavy` | `Qwen4-35B-A3B-NVFP4` *(Magnitude)* | 2 rec / 2 max (512K ctx) | Senior local second opinion / deep review without cloud quota (~25–30s cold load). |
 
 ## How to Use It Well
 
