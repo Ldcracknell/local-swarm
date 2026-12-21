@@ -97,7 +97,7 @@ def cmd_monitor(args: argparse.Namespace) -> None:
 
 def cmd_bench(args: argparse.Namespace) -> None:
     cfg = backend.resolve_tier(args.tier)
-    n = args.n if args.n is not None else cfg["slots"]
+    n = args.n if args.n is not None else (args.slots if args.slots is not None else cfg["slots"])
     tasks = []
     for i in range(n):
         name, snippet, q = _BENCH_TOPICS[i % len(_BENCH_TOPICS)]
@@ -120,6 +120,7 @@ def cmd_bench(args: argparse.Namespace) -> None:
             max_tokens=512,
             temperature=0.3,
             concurrency=args.concurrency,
+            slots=args.slots,
             retries=1,
             unload_magnitude=not args.no_unload_magnitude,
             label=f"[{args.tier}] bench ({n} workers)",
@@ -331,6 +332,7 @@ def main() -> None:
     p_bench = sub.add_parser("bench", help="Run a parallel JSON-schema coding benchmark")
     p_bench.add_argument("--tier", choices=list(backend.TIERS.keys()), default=backend.DEFAULT_TIER)
     p_bench.add_argument("--n", type=int, default=None)
+    p_bench.add_argument("--slots", type=int, default=None)
     p_bench.add_argument("--concurrency", type=int, default=None)
     p_bench.add_argument("--no-unload-magnitude", action="store_true")
     p_bench.set_defaults(func=cmd_bench)

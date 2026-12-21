@@ -465,6 +465,7 @@ async def run_swarm_tasks(
     max_tokens: int = 1024,
     temperature: float = 0.2,
     concurrency: int | None = None,
+    slots: int | None = None,
     retries: int = 1,
     timeout_seconds: float | None = None,
     unload_magnitude: bool = True,
@@ -497,7 +498,7 @@ async def run_swarm_tasks(
         }
 
     normalized = [_normalize_task(i, t) for i, t in enumerate(tasks)]
-    status = backend.start_backend(tier=tier_name, unload_magnitude=unload_magnitude)
+    status = backend.start_backend(tier=tier_name, slots=slots, unload_magnitude=unload_magnitude)
     if engine == "llama-server":
         backend.touch_last_used()
 
@@ -682,6 +683,7 @@ async def map_files_swarm(
     temperature: float = 0.2,
     max_chars_per_file: int = 24000,
     concurrency: int | None = None,
+    slots: int | None = None,
     retries: int = 1,
     unload_magnitude: bool = True,
     on_progress: ProgressCallback | None = None,
@@ -712,6 +714,7 @@ async def map_files_swarm(
         max_tokens=max_tokens,
         temperature=temperature,
         concurrency=concurrency,
+        slots=slots,
         retries=retries,
         unload_magnitude=unload_magnitude,
         label=f"[{tier}] map_files ({len(tasks)} files)",

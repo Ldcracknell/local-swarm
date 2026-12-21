@@ -10,12 +10,12 @@ Built for a single 12 GB GPU (tested on an RTX 5070), with 4 model tiers that sw
 
 | Tier | Model | Engine | Parallel Workers | Context | RTX 5070 Benchmark | Best For |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **`tiny`** | `LFM3-1.7B-QAD-Q4_0` (1.05 GB) | `llama-server` | 64 | 262K | 821 tok/s · 5.2 GiB | High-volume triage, tagging, simple JSON extraction |
+| **`tiny`** | `LFM3-1.7B-QAD-Q4_0` (1.05 GB) | `llama-server` | 64 *(max 256)* | 262K | 821 tok/s · 5.2 GiB | High-volume triage, tagging, simple JSON extraction |
 | **`fast`** *(default)* | `Qwen3.5-4B-UD-Q4_K_XL` (2.91 GB) | `llama-server` | 24 | 131K | 207 tok/s · 8.4 GiB | Repo audits, summaries, test drafting, general tasks |
 | **`smart`** | `gemma-4-12B-it-qat-UD-Q4_K_XL` (6.72 GB) | `llama-server` | 8 | 65K | 185 tok/s · 10.4 GiB | Harder code analysis, bug hunting, deeper reasoning |
 | **`heavy`** | `Qwen4-35B-A3B-NVFP4` | `magnitude` | 2 | 512K | 47 tok/s · ~27s cold load | Senior local second opinions without cloud quota |
 
-Switching tiers automatically swaps the active model and coordinates VRAM between `llama-server` and [Magnitude](https://magnitude.dev). `llama-server` unloads itself after 15 minutes idle.
+Switching tiers automatically swaps the active model and coordinates VRAM between `llama-server` and [Magnitude](https://magnitude.dev). `llama-server` unloads itself after 15 minutes idle. Pass `slots=256` on `tiny` for huge batches of short prompts (~5.75 GiB VRAM, 814 tok/s measured on RTX 5070).
 
 ## Setup
 
@@ -51,8 +51,8 @@ MCP tools exposed:
 - `swarm_status` — check running tier, active slots, GPU VRAM, dashboard URL, and Magnitude status
 - `swarm_start` — start or switch to a tier (`tiny`, `fast`, `smart`, `heavy`)
 - `swarm_stop` — stop `llama-server` (and optionally Magnitude) to free VRAM immediately
-- `swarm_run` — run a list of prompts in parallel (supports shared `system_prompt`, `json_schema`, and `thinking`)
-- `swarm_map_files` — run one instruction across multiple files or globs in parallel
+- `swarm_run` — run a list of prompts in parallel (supports shared `system_prompt`, `json_schema`, `thinking`, and `slots` override)
+- `swarm_map_files` — run one instruction across multiple files or globs in parallel (supports `slots` override)
 
 ### 4. Link the opt-in Agent Skill *(optional)*
 `skills/local-swarm/SKILL.md` gives agents the tier guide and dashboard workflow **only when you explicitly ask to use `local-swarm`** (stays dormant otherwise):
@@ -71,8 +71,8 @@ The browser dashboard starts automatically at **`http://127.0.0.1:8090`** (uses 
 ```bash
 local-swarm models              # List tiers and install status
 local-swarm status              # Running tier, VRAM, and Magnitude status
-local-swarm start --tier fast   # Start or switch backend + dashboard
-local-swarm bench --tier tiny   # Run a parallel JSON benchmark
+local-swarm start --tier fast          # Start or switch backend + dashboard (add --slots N to override)
+local-swarm bench --tier tiny --slots 256  # Run a parallel JSON benchmark (up to 256 workers on tiny)
 local-swarm watch               # Watch workers live in the terminal
 local-swarm monitor status      # Manage dashboard server (start|stop|status)
 local-swarm stop                # Free GPU memory now

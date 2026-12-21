@@ -20,7 +20,7 @@ Call `swarm_models` if you want to verify installed tiers, live slots, or VRAM s
 
 | Tier | Model | Parallel Slots | Best For |
 | :--- | :--- | :--- | :--- |
-| `tiny` | `LFM3-1.7B-QAD-Q4_0` | 64 (262K ctx) | Ultra-fast triage, filtering, tagging, simple JSON extraction across dozens/hundreds of items. |
+| `tiny` | `LFM3-1.7B-QAD-Q4_0` | 64 *(up to 256)* (262K ctx) | Ultra-fast triage, filtering, tagging, simple JSON extraction; pass `slots=256` for huge batches of short prompts. |
 | `fast` *(default)* | `Qwen3.5-4B-UD-Q4_K_XL` | 24 (131K ctx) | Balanced workhorse for repo audits, summaries, boilerplate/test drafting, general subtasks. |
 | `smart` | `gemma-4-12B-it-qat-UD-Q4_K_XL` | 8 (65K ctx) | Harder code analysis, subtle bug hunting, nuanced reviews, deeper reasoning. |
 | `heavy` | `Qwen4-35B-A3B-NVFP4` *(Magnitude)* | 2 (512K ctx) | Senior local second opinion / deep review without cloud quota (~25–30s cold load). |
@@ -30,6 +30,7 @@ Call `swarm_models` if you want to verify installed tiers, live slots, or VRAM s
 - **Funnel pattern:** Scan broadly with `tiny` or `fast`, escalate only flagged/tricky items to `smart`, and reserve `heavy` (or yourself) for final review and code edits.
 - **Right tool:** Use `swarm_map_files` for per-file fan-out (supports globs) and `swarm_run` for arbitrary prompts.
 - **Fast & reliable outputs:** Keep `system_prompt` identical across a batch (enables KV prefix caching), pass `json_schema` whenever you need structured output, and leave `thinking=False` unless a step genuinely needs reasoning.
+- **High-concurrency `tiny` (`slots=256`):** Default `64` slots (~5.2 GiB VRAM, ~4K avg tokens/worker) is best for general `tiny` work. Pass `slots=256` (on `swarm_run`, `swarm_map_files`, or `swarm_start`) when blasting >64 short prompts (triage/tagging/short JSON — measured 5.75 GiB VRAM, ~814 tok/s, ~1K avg tokens/worker at default 262K ctx; raise `ctx_size=524288` via `swarm_start` if prompts are longer).
 - **Tier switching & VRAM:** Switching `tier` hot-swaps automatically (stopping `llama-server` or unloading Magnitude as needed). Group work by tier to avoid repeated swaps — especially with `heavy`'s ~25–30s cold load. `llama-server` auto-unloads after 15 minutes idle (or call `swarm_stop` to free VRAM immediately).
 
 ## Live Dashboard Preference

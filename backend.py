@@ -74,10 +74,11 @@ TIERS: dict[str, dict[str, Any]] = {
         "model_path": MODELS_DIR / "LFM3-1.7B-QAD-Q4_0.gguf",
         "model_name": "LFM3-1.7B-QAD-Q4_0",
         "slots": 64,
+        "max_slots": 256,
         "ctx_size": 262144,
         "per_slot_ctx": 16384,
         "min_free_vram_mib": 3500,
-        "description": "Ultra-fast mega-swarm (1.05 GB LFM3 1.7B, 64 slots) for high-volume triage, classification, JSON extraction, and filtering.",
+        "description": "Ultra-fast mega-swarm (1.05 GB LFM3 1.7B, 64 slots default, up to 256 via slots=256) for high-volume triage, classification, JSON extraction, and filtering.",
     },
     "fast": {
         "tier": "fast",
@@ -85,6 +86,7 @@ TIERS: dict[str, dict[str, Any]] = {
         "model_path": MODELS_DIR / "Qwen3.5-4B-UD-Q4_K_XL.gguf",
         "model_name": "Qwen3.5-4B-UD-Q4_K_XL",
         "slots": 24,
+        "max_slots": 48,
         "ctx_size": 131072,
         "per_slot_ctx": 16384,
         "min_free_vram_mib": 7000,
@@ -96,6 +98,7 @@ TIERS: dict[str, dict[str, Any]] = {
         "model_path": MODELS_DIR / "gemma-4-12B-it-qat-UD-Q4_K_XL.gguf",
         "model_name": "gemma-4-12B-it-qat-UD-Q4_K_XL",
         "slots": 8,
+        "max_slots": 12,
         "ctx_size": 65536,
         "per_slot_ctx": 16384,
         "min_free_vram_mib": 8200,
@@ -108,6 +111,7 @@ TIERS: dict[str, dict[str, Any]] = {
         "model_id": "hf:magnitudedev/Qwen4-35B-A3B-GGUF/NVFP4/Qwen4-35B-A3B-NVFP4-00001-of-00002.gguf",
         "model_name": "Qwen4-35B-A3B-NVFP4",
         "slots": 2,
+        "max_slots": 2,
         "ctx_size": 524288,
         "per_slot_ctx": 524288,
         "min_free_vram_mib": 6500,
@@ -335,6 +339,7 @@ def list_tiers() -> list[dict[str, Any]]:
                 "installed": installed,
                 "size_gb": size_label,
                 "default_slots": cfg["slots"],
+                "max_slots": cfg["max_slots"],
                 "default_ctx_size": cfg["ctx_size"],
                 "per_slot_ctx": cfg["per_slot_ctx"],
                 "active": is_active,
@@ -368,7 +373,12 @@ def start_backend(
         if is_healthy(timeout=1.0) or read_state():
             stop_backend(include_magnitude=False)
             time.sleep(0.5)
-        eff_slots = int(slots or cfg["slots"])
+        eff_slots = int(slots if slots is not None else cfg["slots"])
+        max_slots = int(cfg["max_slots"])
+        if not (1 <= eff_slots <= max_slots):
+            raise ValueError(
+                f"Invalid slots={eff_slots} for tier '{tier_name}': must be between 1 and {max_slots}."
+            )
         return {
             "running": True,
             "tier": tier_name,
@@ -387,9 +397,16 @@ def start_backend(
     # llama-server tiers: tiny, fast, smart
     target_model = model or cfg["model_path"]
     eff_slots = int(slots if slots is not None else cfg["slots"])
+    max_slots = int(cfg["max_slots"])
+    if not (1 <= eff_slots <= max_slots):
+        raise ValueError(
+            f"Invalid slots={eff_slots} for tier '{tier_name}': must be between 1 and {max_slots}."
+        )
     eff_ctx = int(ctx_size if ctx_size is not None else cfg["ctx_size"])
     eff_per_slot = int(per_slot_ctx if per_slot_ctx is not None else cfg["per_slot_ctx"])
     min_free = int(cfg["min_free_vram_mib"])
+    if tier_name == "tiny" and eff_slots > 64:
+        min_free = max(min_free, 5200)
 
     if is_healthy():
         cur = read_state() or {}

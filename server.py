@@ -26,7 +26,7 @@ mcp = MCPServer(
     instructions=(
         "Local 4-tier continuous-batching worker swarm on this machine's RTX 5070 (12 GB VRAM). "
         "Choose the right `tier` for each wave (call `swarm_models` to inspect availability/slots):\n"
-        "- `tiny`: LFM3 1.7B (QAD-Q4_0, mega-swarm) — ultra-fast high-volume triage, classification, JSON extraction, filtering.\n"
+        "- `tiny`: LFM3 1.7B (QAD-Q4_0, mega-swarm; 64 slots default, up to 256 via slots=256 for large batches of short prompts) — ultra-fast high-volume triage, classification, JSON extraction, filtering.\n"
         "- `fast` (default): Qwen3.5 4B (UD-Q4_K_XL, 24 slots) — balanced repo audits, summaries, test drafting, general tasks.\n"
         "- `smart`: Gemma 4 12B (UD-Q4_K_XL, mini-swarm) — harder coding, subtle bugs, deeper reasoning.\n"
         "- `heavy`: Qwen4 35B-A3B (NVFP4 via Magnitude, 1-2 workers, ~25-30s cold load) — senior local review without cloud quota.\n"
@@ -71,7 +71,10 @@ def swarm_start(
     idle_timeout_seconds: int = backend.DEFAULT_IDLE_TIMEOUT,
     unload_magnitude: bool = True,
 ) -> dict[str, Any]:
-    """Start or hot-swap the local-swarm backend to `tier` (`tiny`, `fast`, `smart`, `heavy`) and start the dashboard."""
+    """Start or hot-swap the local-swarm backend to `tier` (`tiny`, `fast`, `smart`, `heavy`) and start the dashboard.
+
+    Pass `slots` to override the tier's default parallel slot count (up to 256 on `tiny`).
+    """
     monitor.ensure_monitor_running()
     return backend.start_backend(
         tier=tier,
@@ -100,13 +103,16 @@ async def swarm_run(
     max_tokens: int = 1024,
     temperature: float = 0.2,
     concurrency: int | None = None,
+    slots: int | None = None,
     retries: int = 1,
     unload_magnitude: bool = True,
 ) -> dict[str, Any]:
     """Fan out many independent prompts in parallel across local workers at the chosen `tier`.
 
     `tier` may be `tiny` (LFM3 1.7B), `fast` (Qwen3.5 4B, default), `smart` (Gemma 4 12B),
-    or `heavy` (Qwen4 35B-A3B via Magnitude). Each element of `tasks` may be a prompt string
+    or `heavy` (Qwen4 35B-A3B via Magnitude). Pass `slots` to override the backend's slot
+    count (e.g., `slots=256` on `tiny` for large batches of short prompts). Each element of
+    `tasks` may be a prompt string
     or `{"id": "...", "prompt": "..."}`. Keep `system_prompt` identical across tasks so
     prefix caching reuses it across slots. When `json_schema` is provided, output is
     strictly schema-constrained and parsed into `parsed_json`. Per user preference, ensure
@@ -134,6 +140,7 @@ async def swarm_run(
         max_tokens=max_tokens,
         temperature=temperature,
         concurrency=concurrency,
+        slots=slots,
         retries=retries,
         unload_magnitude=unload_magnitude,
         on_progress=_progress,
@@ -152,13 +159,16 @@ async def swarm_map_files(
     max_tokens: int = 1024,
     max_chars_per_file: int = 24000,
     concurrency: int | None = None,
+    slots: int | None = None,
     retries: int = 1,
     unload_magnitude: bool = True,
 ) -> dict[str, Any]:
     """Run one instruction across many files (supports glob patterns) in parallel at the chosen `tier`.
 
     `tier` may be `tiny` (LFM3 1.7B), `fast` (Qwen3.5 4B, default), `smart` (Gemma 4 12B),
-    or `heavy` (Qwen4 35B-A3B via Magnitude). Skips binary files and truncates files larger
+    or `heavy` (Qwen4 35B-A3B via Magnitude). Pass `slots` to override the backend's slot
+    count (e.g., `slots=256` on `tiny` for large batches of short files/prompts). Skips
+    binary files and truncates files larger
     than `max_chars_per_file`. Per user preference, ensure `monitor_running` is true (via
     `swarm_start` if needed), call `preview_status` first, and only call
     `preview_open(target={"kind": "environment-port", "port": 8090})` (with
@@ -185,6 +195,7 @@ async def swarm_map_files(
         max_tokens=max_tokens,
         max_chars_per_file=max_chars_per_file,
         concurrency=concurrency,
+        slots=slots,
         retries=retries,
         unload_magnitude=unload_magnitude,
         on_progress=_progress,
